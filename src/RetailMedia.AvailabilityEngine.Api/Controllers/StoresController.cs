@@ -30,7 +30,7 @@ public class StoresController : ControllerBase
     [RequireScope("read:availability")]
     public async Task<IActionResult> ListStores([FromQuery] int page = 1, [FromQuery] int pageSize = 50, CancellationToken ct = default)
     {
-        var query = _db.Stores.Where(s => s.TenantId == _tenantContext.TenantId && !s.IsDeleted);
+        var query = _db.Stores.Where(s => s.TenantId == _tenantContext.TenantId && s.DeletedAt == null);
         var total = await query.CountAsync(ct);
         var items = await query.OrderBy(s => s.Name).Skip((page - 1) * pageSize).Take(pageSize).ToListAsync(ct);
         return Ok(new PagedResponse<Store>(items, total, page, pageSize));
