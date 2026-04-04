@@ -1,0 +1,52 @@
+version: '3.8'
+
+services:
+  api:
+    build: .
+    ports:
+      - "8080:8080"
+    environment:
+      - DB_PROVIDER=postgresql
+      - CONNECTION_STRING=Host=postgres;Database=availability;Username=availability_app;Password=${POSTGRES_APP_PASSWORD}
+      - CACHE_PROVIDER=redis
+      - REDIS_CONNECTION_STRING=redis:6379,password=${REDIS_PASSWORD}
+      - SUPER_ADMIN_KEY=${SUPER_ADMIN_KEY}
+      - AUTO_MIGRATE=true
+      - ASPNETCORE_ENVIRONMENT=Production
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      - POSTGRES_DB=availability
+      - POSTGRES_USER=availability_app
+      - POSTGRES_PASSWORD=${POSTGRES_APP_PASSWORD}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U availability_app -d availability"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    ports:
+      - "5432:5432"
+
+  redis:
+    image: redis:7-alpine
+    command: redis-server --requirepass ${REDIS_PASSWORD} --save ""
+    healthcheck:
+      test: ["CMD", "redis-cli", "--no-auth-warning", "-a", "${REDIS_PASSWORD}", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    volumes:
+      - redis_data:/data
+
+volumes:
+  postgres_data:
+  redis_data:

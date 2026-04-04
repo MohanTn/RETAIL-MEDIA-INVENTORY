@@ -1,0 +1,96 @@
+name: CI
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main]
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        provider: [sqlite, postgresql]
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: availability_test
+          POSTGRES_USER: test_user
+          POSTGRES_PASSWORD: test_password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 5
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Restore dependencies
+        run: dotnet restore
+
+      - name: Build
+        run: dotnet build --no-restore -c Release
+
+      - name: Dependency vulnerability scan
+        run: dotnet list package --vulnerable --include-transitive
+
+      - name: Run unit tests
+        run: dotnet test tests/RetailMedia.AvailabilityEngine.Tests.Unit --no-build -c Release --logger "trx;LogFileName=unit-results.xml"
+
+      - name: Run integration tests (SQLite)
+        if: matrix.provider == 'sqlite'
+        run: dotnet test tests/RetailMedia.AvailabilityEngine.Tests.Integration --no-build -c Release --logger "trx;LogFileName=integration-results.xml"
+        env:
+          DB_PROVIDER: sqlite
+          CONNECTION_STRING: "Data Source=ci_test.db"
+
+      - name: Run integration tests (PostgreSQL)
+        if: matrix.provider == 'postgresql'
+        run: dotnet test tests/RetailMedia.AvailabilityEngine.Tests.Integration --no-build -c Release --logger "trx;LogFileName=integration-results-pg.xml"
+        env:
+          DB_PROVIDER: postgresql
+          CONNECTION_STRING: "Host=localhost;Database=availability_test;Username=test_user;Password=test_password"
+
+      - name: Publish test results
+        uses: dorny/test-reporter@v1
+        if: always()
+        with:
+          name: Test Results (${{ matrix.provider }})
+          path: "**/*.trx"
+          reporter: dotnet-trx
+
+  publish-nuget:
+    needs: build-and-test
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Pack Core
+        run: dotnet pack src/RetailMedia.AvailabilityEngine.Core -c Release -o ./nupkg
+
+      - name: Pack EntityFramework
+        run: dotnet pack src/RetailMedia.AvailabilityEngine.EntityFramework -c Release -o ./nupkg
+
+      - name: Pack Client
+        run: dotnet pack src/RetailMedia.AvailabilityEngine.Client -c Release -o ./nupkg
+
+      - name: Publish to NuGet
+        run: dotnet nuget push ./nupkg/*.nupkg --api-key ${{ secrets.NUGET_API_KEY }} --source https://api.nuget.org/v3/index.json --skip-duplicate
