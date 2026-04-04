@@ -1,5 +1,7 @@
 # Retail Media Availability Engine
 
+[![CI Status](https://github.com/MohanTn/git-github.com-MohanTn-RETAIL-MEDIA-INVENTORY/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/MohanTn/git-github.com-MohanTn-RETAIL-MEDIA-INVENTORY/actions/workflows/ci.yml)
+
 Open-source inventory management engine for retail media platforms. Manages physical in-store placement availability, bookings, store hierarchies, and delivers planogram data and manager insights.
 
 ## 5-Minute Quickstart

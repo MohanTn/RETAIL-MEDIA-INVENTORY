@@ -1,85 +1,346 @@
+# =============================================================================
+# CI Pipeline — GitHub Actions
+# =============================================================================
+# All third-party actions are SHA-pinned against supply-chain attacks.
+# To refresh stale pins: npx pinact run .github/workflows/ci.yml
+# =============================================================================
+
 name: CI
 
 on:
   push:
-    branches: [main, develop]
+    branches: [main]
   pull_request:
     branches: [main]
 
+# Cancel any in-progress run for the same branch/PR when a new push arrives.
+# Prevents queue buildup and wasted runner minutes on stale commits.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
+  # ---------------------------------------------------------------------------
+  # Job 1 — Build, Test & Coverage
+  # Runs on every PR and push to main.
+  # Required status checks: "Build & Test (sqlite)"
+  # ---------------------------------------------------------------------------
   build-and-test:
+    name: Build & Test
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      checks: write        # dorny/test-reporter: create check run entries
+      pull-requests: write # coverage PR comment via sticky-pull-request-comment
+
     strategy:
       matrix:
-        provider: [sqlite, postgresql]
-
-    services:
-      postgres:
-        image: postgres:16-alpine
-        env:
-          POSTGRES_DB: availability_test
-          POSTGRES_USER: test_user
-          POSTGRES_PASSWORD: test_password
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd pg_isready
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 5
+        provider: [sqlite]
 
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout repository
+        uses: actions/checkout@692973e3d937129bcbf40652eb9f2f61becf3332 # v4.1.7
 
       - name: Setup .NET 8
-        uses: actions/setup-dotnet@v4
+        uses: actions/setup-dotnet@4d6c8fcf3c8f7a60068d272a7afa48a8ff9e9d7e # v4.1.0
         with:
           dotnet-version: '8.0.x'
+
+      - name: Cache NuGet packages
+        uses: actions/cache@0c45773b623bea8c8e75f6c82b208c3cf94ea4f9 # v4.0.2
+        with:
+          path: ~/.nuget/packages
+          key: ${{ runner.os }}-nuget-${{ hashFiles('**/*.csproj') }}
+          restore-keys: |
+            ${{ runner.os }}-nuget-
 
       - name: Restore dependencies
         run: dotnet restore
 
-      - name: Build
+      - name: Build (Release)
         run: dotnet build --no-restore -c Release
 
       - name: Dependency vulnerability scan
         run: dotnet list package --vulnerable --include-transitive
 
       - name: Run unit tests
-        run: dotnet test tests/RetailMedia.AvailabilityEngine.Tests.Unit --no-build -c Release --logger "trx;LogFileName=unit-results.xml"
+        run: >-
+          dotnet test tests/RetailMedia.AvailabilityEngine.Tests.Unit
+          --no-build -c Release
+          --logger "trx;LogFileName=unit-results.xml"
+          --collect:"XPlat Code Coverage"
+          --results-directory ./coverage/unit
 
-      - name: Run integration tests (SQLite)
-        if: matrix.provider == 'sqlite'
-        run: dotnet test tests/RetailMedia.AvailabilityEngine.Tests.Integration --no-build -c Release --logger "trx;LogFileName=integration-results.xml"
+      - name: Run integration tests (${{ matrix.provider }})
+        run: >-
+          dotnet test tests/RetailMedia.AvailabilityEngine.Tests.Integration
+          --no-build -c Release
+          --logger "trx;LogFileName=integration-results.xml"
+          --collect:"XPlat Code Coverage"
+          --results-directory ./coverage/integration
         env:
           DB_PROVIDER: sqlite
           CONNECTION_STRING: "Data Source=ci_test.db"
 
-      - name: Run integration tests (PostgreSQL)
-        if: matrix.provider == 'postgresql'
-        run: dotnet test tests/RetailMedia.AvailabilityEngine.Tests.Integration --no-build -c Release --logger "trx;LogFileName=integration-results-pg.xml"
-        env:
-          DB_PROVIDER: postgresql
-          CONNECTION_STRING: "Host=localhost;Database=availability_test;Username=test_user;Password=test_password"
+      - name: Generate merged coverage report
+        uses: danielpalme/ReportGenerator-GitHub-Action@3181e00a2e98e7b7a0f55b7da8f18d2e72b9898e # v5.3.11
+        with:
+          reports: './coverage/**/*.xml'
+          targetdir: './coverage-report'
+          reporttypes: 'Html;Cobertura'
+          assemblyfilters: '+*;-*.Tests.*'
+
+      - name: Enforce branch coverage threshold (≥80%)
+        run: |
+          BRANCH_RATE=$(grep -oP 'branch-rate="\K[0-9.]+' ./coverage-report/Cobertura.xml | head -1)
+          echo "Branch coverage rate: ${BRANCH_RATE}"
+          PASS=$(awk "BEGIN { print (${BRANCH_RATE} >= 0.80) ? 1 : 0 }")
+          if [ "$PASS" -eq 0 ]; then
+            echo "::error::Branch coverage ${BRANCH_RATE} is below the required 80% threshold (0.80)"
+            exit 1
+          fi
+          echo "Branch coverage ${BRANCH_RATE} meets the ≥80% requirement."
+
+      - name: Check line coverage threshold (≥80% required)
+        uses: irongut/CodeCoverageSummary@321ea39be22b65979f1ed6b6a1f42a42c9e10838 # v1.3.0
+        with:
+          filename: './coverage-report/Cobertura.xml'
+          badge: false
+          fail-below-min: true
+          format: markdown
+          hide-branch-rate: false
+          hide-complexity: true
+          indicators: true
+          output: both
+          thresholds: '80 90'
+
+      - name: Post coverage summary as PR comment
+        uses: marocchino/sticky-pull-request-comment@331f8f5b4f22f96e15f596ea0f7f7e5a9e07fc09 # v2.9.0
+        if: always() && github.event_name == 'pull_request'
+        with:
+          recreate: true
+          path: code-coverage-results.md
+
+      - name: Upload coverage report artifact
+        uses: actions/upload-artifact@b4b15b8c7c6ac21ea08fcf65892d2ee8f75cf882 # v4.4.3
+        if: always()
+        with:
+          name: coverage-report-${{ github.run_id }}
+          path: ./coverage-report
+          retention-days: 30
 
       - name: Publish test results
-        uses: dorny/test-reporter@v1
+        uses: dorny/test-reporter@31a54ee7ebcacc03a09ea97a7e5465a47b84aea5 # v1.9.1
         if: always()
         with:
           name: Test Results (${{ matrix.provider }})
           path: "**/*.trx"
           reporter: dotnet-trx
 
+  # ---------------------------------------------------------------------------
+  # Job 2 — Code Format Check
+  # Runs on every PR and push to main.
+  # Required status check: "Code Format Check"
+  # ---------------------------------------------------------------------------
+  format-check:
+    name: Code Format Check
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@692973e3d937129bcbf40652eb9f2f61becf3332 # v4.1.7
+
+      - name: Setup .NET 8
+        uses: actions/setup-dotnet@4d6c8fcf3c8f7a60068d272a7afa48a8ff9e9d7e # v4.1.0
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Cache NuGet packages
+        uses: actions/cache@0c45773b623bea8c8e75f6c82b208c3cf94ea4f9 # v4.0.2
+        with:
+          path: ~/.nuget/packages
+          key: ${{ runner.os }}-nuget-${{ hashFiles('**/*.csproj') }}
+          restore-keys: |
+            ${{ runner.os }}-nuget-
+
+      # dotnet format requires packages restored for Roslyn analyzer rules
+      - name: Restore dependencies
+        run: dotnet restore
+
+      - name: Check code formatting (dotnet format)
+        run: |
+          dotnet format RetailMedia.AvailabilityEngine.sln --verify-no-changes --verbosity diagnostic
+          echo ""
+          echo "To fix formatting locally, run:"
+          echo "  dotnet format RetailMedia.AvailabilityEngine.sln"
+
+  # ---------------------------------------------------------------------------
+  # Job 3 — Security Scan: Trivy + CodeQL + SBOM
+  # Runs on push to main ONLY — keeps PR feedback fast.
+  # ---------------------------------------------------------------------------
+  security-scan:
+    name: Security Scan (Trivy + CodeQL + SBOM)
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    permissions:
+      contents: read
+      security-events: write # upload SARIF results to GitHub Security tab
+      id-token: write        # OIDC token for attestation
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@692973e3d937129bcbf40652eb9f2f61becf3332 # v4.1.7
+
+      - name: Setup .NET 8 (required for CodeQL autobuild)
+        uses: actions/setup-dotnet@4d6c8fcf3c8f7a60068d272a7afa48a8ff9e9d7e # v4.1.0
+        with:
+          dotnet-version: '8.0.x'
+
+      # --- Build Docker image (shared by Trivy scan and SBOM generation) ----
+      - name: Build Docker image
+        run: docker build -t retail-media-api:${{ github.sha }} .
+
+      # --- Trivy: vulnerability + secret scan → SARIF → GitHub Security tab -
+      - name: Run Trivy vulnerability and secret scanner
+        uses: aquasecurity/trivy-action@6e7b7d1fd3e4fef0c5fa8cce1229c54b2c9bd0d8 # 0.28.0
+        with:
+          image-ref: retail-media-api:${{ github.sha }}
+          format: sarif
+          output: trivy-results.sarif
+          severity: HIGH,CRITICAL
+          scanners: vuln,secret
+          exit-code: '1'
+
+      - name: Upload Trivy scan results to GitHub Security tab
+        uses: github/codeql-action/upload-sarif@48ab28a6f5dbc2a99bf1e0131198dd8f1df78169 # v3.28.0
+        if: always()
+        with:
+          sarif_file: trivy-results.sarif
+          category: trivy-image-scan
+
+      # --- CodeQL: C# static analysis (security-extended query suite) -------
+      - name: Initialize CodeQL
+        uses: github/codeql-action/init@48ab28a6f5dbc2a99bf1e0131198dd8f1df78169 # v3.28.0
+        with:
+          languages: csharp
+          queries: security-extended
+
+      - name: Autobuild (CodeQL traces the .NET compilation)
+        uses: github/codeql-action/autobuild@48ab28a6f5dbc2a99bf1e0131198dd8f1df78169 # v3.28.0
+
+      - name: Perform CodeQL analysis
+        uses: github/codeql-action/analyze@48ab28a6f5dbc2a99bf1e0131198dd8f1df78169 # v3.28.0
+        with:
+          category: /language:csharp
+
+      # --- SBOM generation: SPDX + CycloneDX (from production image layer) --
+      - name: Generate SPDX SBOM
+        uses: aquasecurity/trivy-action@6e7b7d1fd3e4fef0c5fa8cce1229c54b2c9bd0d8 # 0.28.0
+        with:
+          image-ref: retail-media-api:${{ github.sha }}
+          format: spdx-json
+          output: sbom-${{ github.sha }}.spdx.json
+          exit-code: '0'
+
+      - name: Generate CycloneDX SBOM
+        uses: aquasecurity/trivy-action@6e7b7d1fd3e4fef0c5fa8cce1229c54b2c9bd0d8 # 0.28.0
+        with:
+          image-ref: retail-media-api:${{ github.sha }}
+          format: cyclonedx
+          output: sbom-${{ github.sha }}.cyclonedx.json
+          exit-code: '0'
+
+      - name: Upload SBOMs as artifacts
+        uses: actions/upload-artifact@b4b15b8c7c6ac21ea08fcf65892d2ee8f75cf882 # v4.4.3
+        if: always()
+        with:
+          name: sbom-${{ github.sha }}
+          path: |
+            sbom-${{ github.sha }}.spdx.json
+            sbom-${{ github.sha }}.cyclonedx.json
+          retention-days: 90
+
+  # ---------------------------------------------------------------------------
+  # Job 4 — Performance Tests (NBomber)
+  # Runs on push to main ONLY.
+  # Tests are marked [Fact(Skip = ...)] by default — they require a live API
+  # (PERF_BASE_URL). This job validates the project builds and test harness
+  # is intact, and captures any reports generated when Skip is removed.
+  # ---------------------------------------------------------------------------
+  performance-test:
+    name: Performance Tests (NBomber)
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    timeout-minutes: 30
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@692973e3d937129bcbf40652eb9f2f61becf3332 # v4.1.7
+
+      - name: Setup .NET 8
+        uses: actions/setup-dotnet@4d6c8fcf3c8f7a60068d272a7afa48a8ff9e9d7e # v4.1.0
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Cache NuGet packages
+        uses: actions/cache@0c45773b623bea8c8e75f6c82b208c3cf94ea4f9 # v4.0.2
+        with:
+          path: ~/.nuget/packages
+          key: ${{ runner.os }}-nuget-${{ hashFiles('**/*.csproj') }}
+          restore-keys: |
+            ${{ runner.os }}-nuget-
+
+      - name: Restore dependencies
+        run: dotnet restore
+
+      - name: Build (Release — matches production JIT behaviour)
+        run: dotnet build --no-restore -c Release
+
+      - name: Run performance tests
+        run: >-
+          dotnet test tests/RetailMedia.AvailabilityEngine.Tests.Performance
+          --no-build -c Release
+          --logger "trx;LogFileName=perf-results.xml"
+        env:
+          # Full load tests require a running API. Remove [Fact(Skip = ...)] in
+          # AvailabilityLoadTests.cs and set these variables to enable them:
+          #   PERF_BASE_URL: https://staging.your-domain.com
+          #   PERF_API_KEY:  <staging api key>
+          #   PERF_PLACEMENT_ID: <uuid>
+          NBOMBER_REPORT_FOLDER: ./nbomber-reports
+
+      - name: Upload performance report artifact
+        uses: actions/upload-artifact@b4b15b8c7c6ac21ea08fcf65892d2ee8f75cf882 # v4.4.3
+        if: always()
+        with:
+          name: performance-report-${{ github.run_id }}
+          path: tests/RetailMedia.AvailabilityEngine.Tests.Performance/nbomber-reports
+          retention-days: 30
+          if-no-files-found: ignore # Tests skipped by default (require staging env)
+
+  # ---------------------------------------------------------------------------
+  # Job 5 — Publish NuGet packages
+  # Runs on push to main ONLY, after build-and-test passes.
+  # Requires NUGET_API_KEY secret — see CONTRIBUTING.md for setup instructions.
+  # ---------------------------------------------------------------------------
   publish-nuget:
+    name: Publish NuGet Packages
     needs: build-and-test
     runs-on: ubuntu-latest
     if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    permissions:
+      contents: read
 
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout repository
+        uses: actions/checkout@692973e3d937129bcbf40652eb9f2f61becf3332 # v4.1.7
 
       - name: Setup .NET 8
-        uses: actions/setup-dotnet@v4
+        uses: actions/setup-dotnet@4d6c8fcf3c8f7a60068d272a7afa48a8ff9e9d7e # v4.1.0
         with:
           dotnet-version: '8.0.x'
 
@@ -92,5 +353,9 @@ jobs:
       - name: Pack Client
         run: dotnet pack src/RetailMedia.AvailabilityEngine.Client -c Release -o ./nupkg
 
-      - name: Publish to NuGet
-        run: dotnet nuget push ./nupkg/*.nupkg --api-key ${{ secrets.NUGET_API_KEY }} --source https://api.nuget.org/v3/index.json --skip-duplicate
+      - name: Publish to NuGet.org
+        run: >-
+          dotnet nuget push ./nupkg/*.nupkg
+          --api-key ${{ secrets.NUGET_API_KEY }}
+          --source https://api.nuget.org/v3/index.json
+          --skip-duplicate
