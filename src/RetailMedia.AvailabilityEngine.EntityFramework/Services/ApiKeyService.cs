@@ -68,7 +68,7 @@ public class ApiKeyService : IApiKeyService
 
         var keys = await _db.ApiKeys
             .IgnoreQueryFilters()
-            .Where(k => k.KeyPrefix == prefix && k.IsActive && !k.IsDeleted)
+            .Where(k => k.KeyPrefix == prefix && k.IsActive && k.DeletedAt == null)
             .Select(k => new { k.Id, k.TenantId, k.KeyHash, k.KeySalt, k.Scopes, k.ExpiresAt })
             .ToListAsync(ct);
 
@@ -110,7 +110,7 @@ public class ApiKeyService : IApiKeyService
     }
 
     public async Task<IReadOnlyList<ApiKey>> ListApiKeysAsync(Guid tenantId, CancellationToken ct = default)
-        => await _db.ApiKeys.Where(k => k.TenantId == tenantId && !k.IsDeleted).ToListAsync(ct);
+        => await _db.ApiKeys.Where(k => k.TenantId == tenantId && k.DeletedAt == null).ToListAsync(ct);
 
     private static ApiKeyValidationResult ValidateAgainstHash(string plainTextKey, ApiKeyValidationResult cached)
         => cached;

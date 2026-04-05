@@ -37,18 +37,16 @@ public class AvailabilityDbContext : DbContext
         modelBuilder.ApplyConfiguration(new BookingConfiguration());
         modelBuilder.ApplyConfiguration(new BookingConflictConfiguration());
 
-        if (_tenantContext != null)
-        {
-            var tenantId = _tenantContext.TenantId;
-            modelBuilder.Entity<ApiKey>().HasQueryFilter(e => e.TenantId == tenantId && !e.IsDeleted);
-            modelBuilder.Entity<Store>().HasQueryFilter(e => e.TenantId == tenantId && !e.IsDeleted);
-            modelBuilder.Entity<StoreHierarchyNode>().HasQueryFilter(e => e.TenantId == tenantId && !e.IsDeleted);
-            modelBuilder.Entity<PlacementType>().HasQueryFilter(e => e.TenantId == tenantId && !e.IsDeleted);
-            modelBuilder.Entity<PlacementVariant>().HasQueryFilter(e => e.TenantId == tenantId && !e.IsDeleted);
-            modelBuilder.Entity<Placement>().HasQueryFilter(e => e.TenantId == tenantId && !e.IsDeleted);
-            modelBuilder.Entity<Booking>().HasQueryFilter(e => e.TenantId == tenantId && !e.IsDeleted);
-            modelBuilder.Entity<BookingConflict>().HasQueryFilter(e => e.TenantId == tenantId && !e.IsDeleted);
-        }
+        // Close over _tenantContext directly (not a local copy of TenantId) so EF Core
+        // re-evaluates TenantId per-query against the current DbContext instance.
+        modelBuilder.Entity<ApiKey>().HasQueryFilter(e => (_tenantContext == null || e.TenantId == _tenantContext.TenantId) && e.DeletedAt == null);
+        modelBuilder.Entity<Store>().HasQueryFilter(e => (_tenantContext == null || e.TenantId == _tenantContext.TenantId) && e.DeletedAt == null);
+        modelBuilder.Entity<StoreHierarchyNode>().HasQueryFilter(e => (_tenantContext == null || e.TenantId == _tenantContext.TenantId) && e.DeletedAt == null);
+        modelBuilder.Entity<PlacementType>().HasQueryFilter(e => (_tenantContext == null || e.TenantId == _tenantContext.TenantId) && e.DeletedAt == null);
+        modelBuilder.Entity<PlacementVariant>().HasQueryFilter(e => (_tenantContext == null || e.TenantId == _tenantContext.TenantId) && e.DeletedAt == null);
+        modelBuilder.Entity<Placement>().HasQueryFilter(e => (_tenantContext == null || e.TenantId == _tenantContext.TenantId) && e.DeletedAt == null);
+        modelBuilder.Entity<Booking>().HasQueryFilter(e => (_tenantContext == null || e.TenantId == _tenantContext.TenantId) && e.DeletedAt == null);
+        modelBuilder.Entity<BookingConflict>().HasQueryFilter(e => (_tenantContext == null || e.TenantId == _tenantContext.TenantId) && e.DeletedAt == null);
 
         base.OnModelCreating(modelBuilder);
     }

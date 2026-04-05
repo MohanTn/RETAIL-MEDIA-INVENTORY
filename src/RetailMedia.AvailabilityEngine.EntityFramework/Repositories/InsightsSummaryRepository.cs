@@ -121,7 +121,7 @@ public class InsightsSummaryRepository : IInsightsSummaryRepository
 
         var stores = await _db.Stores
             .AsNoTracking()
-            .Where(s => s.TenantId == tenantId && !s.IsDeleted)
+            .Where(s => s.TenantId == tenantId && s.DeletedAt == null)
             .Select(s => new
             {
                 s.Id,
