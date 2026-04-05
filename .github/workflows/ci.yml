@@ -122,7 +122,7 @@ jobs:
           path: code-coverage-results.md
 
       - name: Upload coverage report artifact
-        uses: actions/upload-artifact@b4b15b8c7c6ac21ea08fcf65892d2ee8f75cf882 # v4.4.3
+        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
         if: always()
         with:
           name: coverage-report-${{ github.run_id }}
@@ -253,7 +253,7 @@ jobs:
           exit-code: '0'
 
       - name: Upload SBOMs as artifacts
-        uses: actions/upload-artifact@b4b15b8c7c6ac21ea08fcf65892d2ee8f75cf882 # v4.4.3
+        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
         if: always()
         with:
           name: sbom-${{ github.sha }}
@@ -314,7 +314,7 @@ jobs:
           NBOMBER_REPORT_FOLDER: ./nbomber-reports
 
       - name: Upload performance report artifact
-        uses: actions/upload-artifact@b4b15b8c7c6ac21ea08fcf65892d2ee8f75cf882 # v4.4.3
+        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
         if: always()
         with:
           name: performance-report-${{ github.run_id }}
