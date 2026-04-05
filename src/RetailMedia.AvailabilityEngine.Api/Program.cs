@@ -115,12 +115,9 @@ app.UseMiddleware<SecurityHeadersMiddleware>();
 app.UseMiddleware<FinancialDataProtectionMiddleware>();
 app.UseMiddleware<TenantAuthMiddleware>();
 
-// Swagger UI only in Development
-if (app.Environment.IsDevelopment())
-{
-    app.UseSwagger();
-    app.UseSwaggerUI(c => c.SwaggerEndpoint("/swagger/v1/swagger.json", "Retail Media Availability Engine v1"));
-}
+// Swagger UI available in all environments
+app.UseSwagger();
+app.UseSwaggerUI(c => c.SwaggerEndpoint("/swagger/v1/swagger.json", "Retail Media Availability Engine v1"));
 
 // --- Auto migrate if enabled ---
 var autoMigrate = builder.Configuration["AUTO_MIGRATE"];
