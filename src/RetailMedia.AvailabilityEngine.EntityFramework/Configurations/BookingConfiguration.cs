@@ -29,7 +29,7 @@ public class BookingConfiguration : IEntityTypeConfiguration<Booking>
 
         // Critical composite index for tenant+placement+status queries
         builder.HasIndex(e => new { e.TenantId, e.PlacementId, e.Status }).HasDatabaseName("IX_Bookings_TenantPlacementStatus");
-        builder.HasIndex(e => e.IdempotencyKey).IsUnique().HasFilter("[IdempotencyKey] IS NOT NULL");
+        builder.HasIndex(e => e.IdempotencyKey).IsUnique().HasFilter("\"IdempotencyKey\" IS NOT NULL");
 
         builder.HasOne(e => e.Placement).WithMany(e => e.Bookings).HasForeignKey(e => e.PlacementId).OnDelete(DeleteBehavior.Restrict);
     }

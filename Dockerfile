@@ -1,7 +1,7 @@
 FROM mcr.microsoft.com/dotnet/aspnet:8.0 AS base
 WORKDIR /app
 EXPOSE 8080
-RUN addgroup --system app && adduser --system --ingroup app app
+RUN addgroup -S app 2>/dev/null || true && adduser -S -G app app 2>/dev/null || true
 
 FROM mcr.microsoft.com/dotnet/sdk:8.0 AS build
 WORKDIR /src

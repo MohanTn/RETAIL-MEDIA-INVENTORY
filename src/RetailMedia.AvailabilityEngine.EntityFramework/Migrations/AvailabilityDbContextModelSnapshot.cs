@@ -32,8 +32,7 @@ namespace RetailMedia.AvailabilityEngine.EntityFramework.Migrations
                     b.Property<DateTimeOffset?>("ExpiresAt")
                         .HasColumnType("TEXT");
 
-                    b.Property<bool>("IsActive")
-                        .HasColumnType("INTEGER");
+                    b.Property<bool>("IsActive");
 
                     b.Property<string>("KeyHash")
                         .IsRequired()
@@ -123,7 +122,7 @@ namespace RetailMedia.AvailabilityEngine.EntityFramework.Migrations
 
                     b.HasIndex("IdempotencyKey")
                         .IsUnique()
-                        .HasFilter("[IdempotencyKey] IS NOT NULL");
+                        .HasFilter("\"IdempotencyKey\" IS NOT NULL");
 
                     b.HasIndex("PlacementId");
 
@@ -183,8 +182,7 @@ namespace RetailMedia.AvailabilityEngine.EntityFramework.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("TEXT");
 
-                    b.Property<bool>("IsArchived")
-                        .HasColumnType("INTEGER");
+                    b.Property<bool>("IsArchived");
 
                     b.Property<int>("MaxConcurrentBookings")
                         .HasColumnType("INTEGER");
@@ -237,8 +235,7 @@ namespace RetailMedia.AvailabilityEngine.EntityFramework.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("TEXT");
 
-                    b.Property<bool>("IsSystemDefined")
-                        .HasColumnType("INTEGER");
+                    b.Property<bool>("IsSystemDefined");
 
                     b.Property<string>("MachineName")
                         .IsRequired()
@@ -276,8 +273,7 @@ namespace RetailMedia.AvailabilityEngine.EntityFramework.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("TEXT");
 
-                    b.Property<bool>("IsDeprecated")
-                        .HasColumnType("INTEGER");
+                    b.Property<bool>("IsDeprecated");
 
                     b.Property<string>("MachineName")
                         .IsRequired()
@@ -412,8 +408,7 @@ namespace RetailMedia.AvailabilityEngine.EntityFramework.Migrations
                     b.Property<DateTimeOffset?>("DeletedAt")
                         .HasColumnType("TEXT");
 
-                    b.Property<bool>("IsActive")
-                        .HasColumnType("INTEGER");
+                    b.Property<bool>("IsActive");
 
                     b.Property<string>("Name")
                         .IsRequired()
