@@ -27,6 +27,10 @@ public class ApiKeyService : IApiKeyService
     public async Task<Tenant> CreateTenantAsync(string name, string slug, CancellationToken ct = default)
     {
         var tenant = new Tenant { Name = name, Slug = slug };
+        // Set TenantId to the tenant's own Id (self-referential root entity).
+        // This allows the Tenant to be created without a tenant context, while still
+        // inheriting the multi-tenant AuditableEntity infrastructure.
+        tenant.TenantId = tenant.Id;
         _db.Tenants.Add(tenant);
         await _db.SaveChangesAsync(ct);
         return tenant;
