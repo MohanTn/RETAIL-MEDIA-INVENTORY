@@ -18,7 +18,7 @@ namespace RetailMedia.AvailabilityEngine.EntityFramework.Migrations
                     Id = table.Column<Guid>(type: "TEXT", nullable: false),
                     Name = table.Column<string>(type: "TEXT", maxLength: 200, nullable: false),
                     Slug = table.Column<string>(type: "TEXT", maxLength: 100, nullable: false),
-                    IsActive = table.Column<bool>(type: "INTEGER", nullable: false),
+                    IsActive = table.Column<bool>(nullable: false),
                     TenantId = table.Column<Guid>(type: "TEXT", nullable: false),
                     CreatedAt = table.Column<DateTimeOffset>(type: "TEXT", nullable: false),
                     UpdatedAt = table.Column<DateTimeOffset>(type: "TEXT", nullable: false),
@@ -39,7 +39,7 @@ namespace RetailMedia.AvailabilityEngine.EntityFramework.Migrations
                     KeyPrefix = table.Column<string>(type: "TEXT", maxLength: 20, nullable: false),
                     Name = table.Column<string>(type: "TEXT", maxLength: 200, nullable: false),
                     Scopes = table.Column<string>(type: "TEXT", nullable: false),
-                    IsActive = table.Column<bool>(type: "INTEGER", nullable: false),
+                    IsActive = table.Column<bool>(nullable: false),
                     ExpiresAt = table.Column<DateTimeOffset>(type: "TEXT", nullable: true),
                     LastUsedAt = table.Column<DateTimeOffset>(type: "TEXT", nullable: true),
                     TenantId = table.Column<Guid>(type: "TEXT", nullable: false),
@@ -294,7 +294,7 @@ namespace RetailMedia.AvailabilityEngine.EntityFramework.Migrations
                 table: "Bookings",
                 column: "IdempotencyKey",
                 unique: true,
-                filter: "[IdempotencyKey] IS NOT NULL");
+                filter: "\"IdempotencyKey\" IS NOT NULL");
 
             migrationBuilder.CreateIndex(
                 name: "IX_Bookings_PlacementId",
